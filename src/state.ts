@@ -1,0 +1,32 @@
+// Game state: what React shows (screen, mode, floor) in a small store; what changes every frame (the clock, the
+// boss) in plain objects the scene and the sim mutate.
+import { create } from 'zustand';
+import { newClock } from './sim/clock';
+
+export type Mode = 'gedung' | 'pantau' | 'bos';
+export interface UI {
+  screen: 'landing' | 'play';
+  mode: Mode;
+  floor: number;
+  /** Floor slid out in the building view (hover). */
+  hover: number;
+  company: string;
+  tick: number;
+  set: (p: Partial<UI>) => void;
+}
+export const useUI = create<UI>((set) => ({
+  screen: 'landing',
+  mode: 'gedung',
+  floor: 1,
+  hover: -1,
+  company: 'Lompat Labs',
+  tick: 0,
+  set: (p) => set(p),
+}));
+
+export const game = {
+  clock: newClock(),
+  boss: { floor: 0, x: 0, z: 6.5, yaw: Math.PI, speed: 0, phase: 0 },
+};
+/** Camera orbit for the boss's follow camera (yaw about the boss, set by dragging). */
+export const look = { yaw: Math.PI, pitch: 0.45, dist: 6.5 };
