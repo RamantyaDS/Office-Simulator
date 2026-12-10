@@ -5,6 +5,7 @@ import { FLOORS } from './biz/startup';
 import { goTo, type Emp, type Staff } from './staff';
 import { spots } from './layout';
 import { office, policy } from './policy';
+import { checkAchievements } from './achieve';
 export { policy };
 
 export type Dept = 'dev' | 'qa' | 'support' | 'design' | 'marketing' | 'hr' | 'finance' | 'front';
@@ -52,6 +53,7 @@ export interface Company {
   funded: boolean;
   /** What the boss has bought: design and dev speed, chairs, a cheaper cloud contract. */
   perks: { design: number; dev: number; chairs: boolean; cloud: number };
+  achievements?: string[];
 }
 export interface Report {
   day: number;
@@ -66,6 +68,7 @@ export interface Report {
   best: string;
   worst: string;
   note: string;
+  earned?: string[];
 }
 
 export const FEATURE_DEV = 200;
@@ -248,6 +251,7 @@ export function endDay(c: Company, st: Staff, day: number): Report {
     note,
   };
   c.history.push(rep);
+  rep.earned = checkAchievements(c, rep).map((a) => a.name);
   return rep;
 }
 
@@ -271,6 +275,7 @@ export function startCompanyDay(c: Company, st: Staff, weekday: number) {
     if (e.wfh || e.leaveTomorrow) e.arriveAt = DAY_END + 60; // stays home
     e.leaveTomorrow = false;
     if (policy.jamFleksibel) e.arriveAt += st.rand() * 25;
+    if (weekday === 4) e.mood = Math.min(100, e.mood + 6); // payday
     e.mood = Math.min(100, e.mood + (policy.kopiGratis ? 4 : 0) + (policy.wfhJumat ? 5 : 0) + (policy.jamFleksibel ? 3 : 0) - (policy.laranganHP && has(e, 'mager') ? 6 : 0));
   }
 }

@@ -731,3 +731,114 @@ button {
   height: 34px;
   font-size: 16px;
 }
+.fire {
+  width: 100%;
+  margin-top: 2px;
+  border: 1px solid rgba(201, 74, 74, 0.35);
+  background: transparent;
+  color: #b23c3c;
+  border-radius: 9px;
+  padding: 5px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.fire.sure {
+  background: #c94a4a;
+  color: #fff;
+}
+.slot {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.ach span {
+  opacity: 0.45;
+}
+.ach span.got {
+  opacity: 1;
+  background: #fff3e0;
+  border-color: var(--accent);
+}
+.kpi .mini {
+  display: none;
+}
+@media (max-width: 600px) {
+  .kpi span.mini {
+    display: inline-block;
+    font-size: 11px;
+  }
+}
+.help {
+  position: fixed;
+  right: 54px;
+  top: calc(max(10px, env(safe-area-inset-top)) + 52px);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 12px;
+  width: 34px;
+  height: 34px;
+  font-weight: 700;
+}
+.tut .row {
+  display: flex;
+  gap: 8px;
+}
+.tut .row .go {
+  margin-top: 12px;
+}
+.tut .row .go.alt {
+  margin-top: 12px;
+  flex: 0 0 35%;
+}
+@media (max-width: 600px) {
+  .top {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .top .kpi {
+    order: 3;
+    flex-basis: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    justify-content: flex-start;
+  }
+  .kpi span {
+    white-space: nowrap;
+  }
+  .who {
+    padding: 6px 10px;
+  }
+  .who b {
+    font-size: 14px;
+  }
+  .speed button {
+    padding: 6px 8px;
+  }
+  .mute,
+  .help {
+    top: calc(max(10px, env(safe-area-inset-top)) + 84px);
+  }
+  .polbtn {
+    top: calc(max(10px, env(safe-area-inset-top)) + 84px);
+    bottom: auto;
+    right: 98px;
+    padding: 6px 10px;
+  }
+  .policies {
+    top: calc(max(10px, env(safe-area-inset-top)) + 124px);
+    bottom: auto;
+  }
+  .floors {
+    top: 56%;
+  }
+}
+@media (max-width: 600px) {
+  .feed {
+    top: calc(max(10px, env(safe-area-inset-top)) + 124px);
+    bottom: auto;
+    left: 10px;
+    right: auto;
+    justify-items: start;
+  }
+}

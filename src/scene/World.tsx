@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { OrbitControls as OC } from 'three-stdlib';
 import { dayT, tick } from '../sim/clock';
 import { FLOORS } from '../sim/biz/startup';
-import { D, FH, W, seats } from '../sim/layout';
+import { CORE, D, FH, W, seats } from '../sim/layout';
 import { setTyping } from '../audio';
 import { drawer, game, look, useUI } from '../state';
 import { stepStaff } from '../sim/staff';
@@ -202,7 +202,7 @@ function CameraRig() {
     const cam = camera as THREE.PerspectiveCamera;
     if (mode === 'bos') {
       const b = game.boss;
-      if (b.floor !== floor) Object.assign(b, { floor, x: 8.25, z: -1.6, yaw: 0 });
+      if (b.floor !== floor) Object.assign(b, { floor, x: 8.25, z: 1.2, yaw: 0 });
       look.yaw = b.yaw + Math.PI;
       cam.fov = 50;
       cam.updateProjectionMatrix();
@@ -257,7 +257,15 @@ function CameraRig() {
     if (mode === 'bos') {
       const b = game.boss;
       tgt.set(b.x, b.floor * FH + 1.4, b.z);
-      const want = new THREE.Vector3(tgt.x + Math.sin(look.yaw) * Math.cos(look.pitch) * look.dist, tgt.y + Math.sin(look.pitch) * look.dist, tgt.z + Math.cos(look.yaw) * Math.cos(look.pitch) * look.dist);
+      // pull the camera in rather than into the lift and stair core
+      let dist = look.dist;
+      const inCore = (d: number) => {
+        const x = tgt.x + Math.sin(look.yaw) * Math.cos(look.pitch) * d;
+        const z = tgt.z + Math.cos(look.yaw) * Math.cos(look.pitch) * d;
+        return x > CORE.x0 - 0.3 && z < CORE.z1 + 0.3 && z > CORE.z0 - 0.3;
+      };
+      while (dist > 1.2 && inCore(dist)) dist -= 0.2;
+      const want = new THREE.Vector3(tgt.x + Math.sin(look.yaw) * Math.cos(look.pitch) * dist, tgt.y + Math.sin(look.pitch) * dist, tgt.z + Math.cos(look.yaw) * Math.cos(look.pitch) * dist);
       camera.position.lerp(want, Math.min(1, dt * 8));
       camera.lookAt(tgt);
       return;

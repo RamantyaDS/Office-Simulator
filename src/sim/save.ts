@@ -3,6 +3,7 @@ import type { Clock } from './clock';
 import type { Company } from './company';
 import { policy } from './policy';
 import type { Staff } from './staff';
+import type { Persona } from './biz/startup';
 
 const KEY = 'office-sim-v1';
 export interface Saved {
@@ -11,11 +12,11 @@ export interface Saved {
   day: number;
   company: Company;
   policy: typeof policy;
-  people: { mood: number; energy: number; resigned?: boolean; salary?: number; leaveTomorrow?: boolean }[];
+  people: { mood: number; energy: number; resigned?: boolean; salary?: number; leaveTomorrow?: boolean; p?: Persona }[];
 }
 
 export function serialize(name: string, clock: Clock, c: Company, st: Staff): Saved {
-  return { v: 1, name, day: clock.day, company: JSON.parse(JSON.stringify(c)), policy: { ...policy }, people: st.emps.map((e) => ({ mood: e.mood, energy: e.energy, resigned: !!e.resigned, salary: e.p.salary, leaveTomorrow: !!e.leaveTomorrow })) };
+  return { v: 1, name, day: clock.day, company: JSON.parse(JSON.stringify(c)), policy: { ...policy }, people: st.emps.map((e) => ({ mood: e.mood, energy: e.energy, resigned: !!e.resigned, salary: e.p.salary, leaveTomorrow: !!e.leaveTomorrow, p: e.p })) };
 }
 export function apply(s: Saved, clock: Clock, c: Company, st: Staff) {
   clock.day = s.day;
@@ -26,6 +27,7 @@ export function apply(s: Saved, clock: Clock, c: Company, st: Staff) {
     const e = st.emps[i];
     if (!e) return;
     Object.assign(e, { mood: p.mood, energy: p.energy, resigned: p.resigned, leaveTomorrow: p.leaveTomorrow });
+    if (p.p) e.p = { ...p.p };
     if (p.salary) e.p.salary = p.salary;
   });
 }

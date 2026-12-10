@@ -67,4 +67,4 @@ game.day.papers = morningPapers(game.company, game.staff);
 /** How far each storey is slid out in the building view (the people on it go with it). */
 export const drawer = new Float32Array(8);
 /** Camera orbit for the boss's follow camera (yaw about the boss, set by dragging). */
-export const look = { yaw: Math.PI, pitch: 0.45, dist: 6.5 };
+export const look = { yaw: Math.PI, pitch: 0.5, dist: 7.5 };

@@ -7,7 +7,7 @@ import { hhmm, weekday } from '../sim/clock';
 import { FLOORS } from '../sim/biz/startup';
 import { LIFT_DOOR, STAIR_DOOR } from '../sim/layout';
 import { World } from '../scene/World';
-import { game, useUI, type Mode } from '../state';
+import { game, look, useUI, type Mode } from '../state';
 import { doing, visible } from '../sim/staff';
 import { COMMANDS, POLICIES, command, policy, runway, targets } from '../sim/company';
 import { loadSaved } from '../sim/save';
@@ -15,6 +15,8 @@ import { choose, closeEvent, continueSaved, feed, newGame, nextWorkDay, openEven
 import { setMuted, sfx, startAudio } from '../audio';
 import { BOSS_FLOOR, BOSS_SEAT } from '../scene/World';
 import { hhmm as fmt } from '../sim/clock';
+import { candidates, fire, hire, type Candidate } from '../sim/hire';
+import { ACHIEVEMENTS } from '../sim/achieve';
 
 const BIZ = [
   { id: 'startup', name: 'Startup aplikasi', note: 'Engineer, desain, marketing, support. Kejar fitur rilis, tutup bug, cari pengguna sebelum uang habis.', ready: true },
@@ -86,7 +88,8 @@ function travel(to: number) {
   el?.classList.add('on');
   setTimeout(() => {
     sfx('ting');
-    Object.assign(b, { floor: to, x: LIFT_DOOR.x, z: LIFT_DOOR.z + 1, yaw: 0, speed: 0 });
+    Object.assign(b, { floor: to, x: LIFT_DOOR.x, z: LIFT_DOOR.z + 3.6, yaw: 0, speed: 0 });
+    look.yaw = Math.PI;
     useUI.getState().set({ floor: to });
     el?.classList.remove('on');
   }, 450);
@@ -110,6 +113,48 @@ function LiftPanel() {
               {FLOORS[i].short}
             </button>
           ))}
+      </div>
+    </div>
+  );
+}
+
+const STEPS = [
+  { t: 'Selamat datang, Bos!', b: 'Ini gedung kantormu, dibelah seperti rumah boneka. Ketuk satu lantai untuk masuk, atau pakai tombol lantai di kanan.' },
+  { t: 'Mode Pantau', b: 'Lihat satu lantai dari atas. Ketuk karyawan untuk membuka kartunya: apa yang sedang dikerjakan, energi, mood, dan tombol perintah (fokus, ngopi, puji, tegur, bonus, lembur).' },
+  { t: 'Mode Bos', b: 'Jalan sendiri keliling kantor. Karyawan yang main HP atau bergosip langsung pura-pura kerja saat kamu dekat, dan ketahuan kalau kamu cukup dekat. Ruang bos ada di L4: duduk di meja untuk dokumen, telepon, dan rekrut.' },
+  { t: 'Target harian', b: 'Di atas ada kas, pengguna, dan target hari ini: fitur, bug, tiket, kampanye. Jam 18.00 keluar rapor. Uang habis berarti bangkrut. Capai 100 ribu pengguna untuk pendanaan Seri A.' },
+  { t: 'Kejadian & kebijakan', b: 'Server down, investor datang, listrik padam… game berhenti dan kamu memutuskan. Atur kebijakan kantor (kopi gratis, larangan HP, WFH Jumat) di tombol Kebijakan. Selamat memimpin!' },
+];
+
+function Tutorial() {
+  const [i, setI] = useState(() => (localStorage.getItem('office-tut') ? -1 : 0));
+  useEffect(() => {
+    const open = () => setI(0);
+    addEventListener('office-help', open);
+    return () => removeEventListener('office-help', open);
+  }, []);
+  if (i < 0) return null;
+  const done = () => {
+    localStorage.setItem('office-tut', '1');
+    setI(-1);
+  };
+  const st = STEPS[i];
+  return (
+    <div className="report tut" role="dialog" aria-label="Panduan">
+      <div className="card">
+        <small className="meta">
+          {i + 1}/{STEPS.length}
+        </small>
+        <h2>{st.t}</h2>
+        <p className="lead">{st.b}</p>
+        <div className="row">
+          <button className="go alt" onClick={done}>
+            Lewati
+          </button>
+          <button className="go" onClick={() => (i + 1 < STEPS.length ? setI(i + 1) : done())}>
+            {i + 1 < STEPS.length ? 'Lanjut' : 'Mulai kerja'}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -176,6 +221,29 @@ function Bar({ label, v, bad }: { label: string; v: number; bad?: boolean }) {
   );
 }
 
+function FireButton({ id }: { id: number }) {
+  const [sure, setSure] = useState(-1);
+  const set = useUI((s) => s.set);
+  const e = game.staff.emps[id];
+  if (e.p.post) return null;
+  return (
+    <button
+      className={`fire ${sure === id ? 'sure' : ''}`}
+      onClick={() => {
+        if (sure !== id) return setSure(id);
+        const name = e.p.name;
+        fire(game.company, game.staff, e);
+        setSure(-1);
+        feed(`${name} diberhentikan. Mejanya kosong.`);
+        set({ selected: -1 });
+      }}
+      onBlur={() => setSure(-1)}
+    >
+      {sure === id ? `Yakin pecat ${e.p.name}? Ketuk lagi` : 'Pecat'}
+    </button>
+  );
+}
+
 function PersonCard() {
   useUI((s) => s.tick);
   const sel = useUI((s) => s.selected);
@@ -199,7 +267,7 @@ function PersonCard() {
           </small>
         </div>
       </div>
-      <p className="doing">{doing(e)}</p>
+      <p className="doing">{e.resigned ? 'Sudah keluar dari perusahaan' : doing(e)}</p>
       {e.p.traits.length > 0 && (
         <div className="chips">
           {e.p.traits.map((t) => (
@@ -218,6 +286,7 @@ function PersonCard() {
           </button>
         ))}
       </div>
+      <FireButton id={e.id} />
       {reply && reply.startsWith(e.p.name) && <p className="reply">{reply}</p>}
       {e.lembur && <p className="meta">Lembur malam ini</p>}
       <p className="quote">“{e.p.quote}”</p>
@@ -279,6 +348,11 @@ function Kpi() {
           {t.label} <b>{Math.min(got[t.key], 999)}/{t.want}</b>
         </span>
       ))}
+      <span className="mini">
+        {targets(c)
+          .map((t) => `${t.label[0]} ${Math.min(got[t.key], 99)}/${t.want}`)
+          .join(' · ')}
+      </span>
     </div>
   );
 }
@@ -358,6 +432,7 @@ function ReportCard() {
         <p>Karyawan terbaik: {r.best}</p>
         <p>Paling santai: {r.worst}</p>
         {r.note && <p className="note">{r.note}</p>}
+        {r.earned && r.earned.length > 0 && <p className="note">Pencapaian baru: {r.earned.join(', ')}</p>}
         {bust ? (
           <button
             className="go"
@@ -433,10 +508,17 @@ function DeskButton() {
   );
 }
 
+const candCache = new Map<number, Candidate[]>();
+const cands = (id: number) => {
+  if (!candCache.has(id)) candCache.set(id, candidates(game.staff, game.staff.emps[id]));
+  return candCache.get(id)!;
+};
+
 function DeskPanel() {
   useUI((s) => s.tick);
   const set = useUI((s) => s.set);
-  const [tab, setTab] = useState<'pc' | 'doc' | 'tel'>('doc');
+  const [tab, setTab] = useState<'pc' | 'doc' | 'tel' | 'hr'>('doc');
+  const empty = game.staff.emps.filter((e) => e.resigned);
   const d = game.day;
   const hist = game.company.history.slice(-7);
   return (
@@ -450,6 +532,9 @@ function DeskPanel() {
         </button>
         <button className={tab === 'pc' ? 'on' : ''} onClick={() => setTab('pc')}>
           Komputer
+        </button>
+        <button className={tab === 'hr' ? 'on' : ''} onClick={() => setTab('hr')}>
+          Rekrut {empty.length ? `(${empty.length})` : ''}
         </button>
         <button
           onClick={() => {
@@ -494,6 +579,36 @@ function DeskPanel() {
           ))}
         </div>
       )}
+      {tab === 'hr' && (
+        <div className="list">
+          {empty.length === 0 && <p className="meta">Semua meja terisi. Kalau ada yang keluar atau dipecat, pelamar untuk mejanya muncul di sini.</p>}
+          {empty.map((slot) => (
+            <div key={slot.id} className="slot">
+              <b>
+                Meja kosong: {slot.p.role} ({FLOORS[slot.seatFloor].short})
+              </b>
+              {cands(slot.id).map((c, i) => (
+                <button
+                  key={i}
+                  onClick={() => {
+                    hire(game.company, slot, c);
+                    candCache.delete(slot.id);
+                    feed(`${c.p.name} diterima sebagai ${c.p.role}. Mulai besok.`);
+                  }}
+                >
+                  <b>
+                    {c.p.name} · skill {c.p.skill}
+                  </b>
+                  <small>
+                    {c.p.traits.map((t) => TRAIT[t]).join(', ') || 'Biasa saja'} · gaji Rp {c.p.salary} jt · “{c.p.quote}”
+                  </small>
+                </button>
+              ))}
+            </div>
+          ))}
+          <p className="meta">Biaya rekrutmen Rp 5 jt per orang.</p>
+        </div>
+      )}
       {tab === 'pc' && (
         <div className="pc">
           <b>Dasbor {useUI.getState().company}</b>
@@ -509,6 +624,14 @@ function DeskPanel() {
               ))}
             </div>
           )}
+          <b>Pencapaian</b>
+          <div className="chips ach">
+            {ACHIEVEMENTS.map((a) => (
+              <span key={a.id} className={game.company.achievements?.includes(a.id) ? 'got' : ''} title={a.note}>
+                {a.name}
+              </span>
+            ))}
+          </div>
           <b>Kotak masuk</b>
           <ul className="inbox">
             {game.log
@@ -590,6 +713,10 @@ function Hud() {
       {mode === 'bos' && useUI.getState().desk && <DeskPanel />}
       <EventModal />
       <MuteButton />
+      <button className="help" onClick={() => dispatchEvent(new Event('office-help'))} aria-label="Panduan">
+        ?
+      </button>
+      <Tutorial />
       <PersonCard />
       <Feed />
       <button className="polbtn" onClick={() => set({ policies: !useUI.getState().policies })}>
