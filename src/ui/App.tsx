@@ -11,7 +11,10 @@ import { game, useUI, type Mode } from '../state';
 import { doing, visible } from '../sim/staff';
 import { COMMANDS, POLICIES, command, policy, runway, targets } from '../sim/company';
 import { loadSaved } from '../sim/save';
-import { continueSaved, newGame, nextWorkDay } from '../actions';
+import { choose, closeEvent, continueSaved, feed, newGame, nextWorkDay, openEvent } from '../actions';
+import { setMuted, sfx, startAudio } from '../audio';
+import { BOSS_FLOOR, BOSS_SEAT } from '../scene/World';
+import { hhmm as fmt } from '../sim/clock';
 
 const BIZ = [
   { id: 'startup', name: 'Startup aplikasi', note: 'Engineer, desain, marketing, support. Kejar fitur rilis, tutup bug, cari pengguna sebelum uang habis.', ready: true },
@@ -47,6 +50,7 @@ function Landing() {
           <button
             className="go"
             onClick={() => {
+              startAudio();
               continueSaved(saved);
               set({ screen: 'play', mode: 'gedung' });
             }}
@@ -57,6 +61,7 @@ function Landing() {
         <button
           className={saved ? 'go alt' : 'go'}
           onClick={() => {
+            startAudio();
             if (saved) newGame();
             set({ screen: 'play', mode: 'gedung' });
           }}
@@ -80,6 +85,7 @@ function travel(to: number) {
   const el = document.querySelector('.fade') as HTMLElement | null;
   el?.classList.add('on');
   setTimeout(() => {
+    sfx('ting');
     Object.assign(b, { floor: to, x: LIFT_DOOR.x, z: LIFT_DOOR.z + 1, yaw: 0, speed: 0 });
     useUI.getState().set({ floor: to });
     el?.classList.remove('on');
@@ -106,6 +112,15 @@ function LiftPanel() {
           ))}
       </div>
     </div>
+  );
+}
+
+function MuteButton() {
+  const muted = useUI((s) => s.muted);
+  return (
+    <button className="mute" onClick={() => setMuted(!muted)} aria-label={muted ? 'Nyalakan suara' : 'Matikan suara'}>
+      {muted ? '🔇' : '🔊'}
+    </button>
   );
 }
 
@@ -363,6 +378,158 @@ function ReportCard() {
   );
 }
 
+function EventModal() {
+  const ev = useUI((s) => s.event);
+  const msg = useUI((s) => s.eventMsg);
+  if (!ev) return null;
+  return (
+    <div className="report event" role="dialog" aria-label={ev.title}>
+      <div className="card">
+        <h2>{ev.title}</h2>
+        <p className="lead">{ev.text}</p>
+        {msg ? (
+          <>
+            <p className="note">{msg}</p>
+            <button className="go" onClick={closeEvent}>
+              Oke
+            </button>
+          </>
+        ) : (
+          <div className="choices">
+            {ev.choices.map((c) => (
+              <button
+                key={c.label}
+                onClick={() => {
+                  if (/Setujui|Tolak/.test(c.label)) sfx('stamp');
+                  choose(c);
+                }}
+              >
+                <b>{c.label}</b>
+                {c.note && <small>{c.note}</small>}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const nearDesk = () => {
+  const b = game.boss;
+  return b.floor === BOSS_FLOOR && Math.hypot(b.x - BOSS_SEAT.x, b.z - BOSS_SEAT.z) < 1.6;
+};
+
+function DeskButton() {
+  useUI((s) => s.tick);
+  const desk = useUI((s) => s.desk);
+  const set = useUI((s) => s.set);
+  if (desk || !nearDesk()) return null;
+  const n = game.day.papers.length + game.day.missed.length;
+  return (
+    <button className="talk desk" onClick={() => set({ desk: true, selected: -1 })}>
+      Duduk di meja bos{n ? ` · ${n} menunggu` : ''}
+    </button>
+  );
+}
+
+function DeskPanel() {
+  useUI((s) => s.tick);
+  const set = useUI((s) => s.set);
+  const [tab, setTab] = useState<'pc' | 'doc' | 'tel'>('doc');
+  const d = game.day;
+  const hist = game.company.history.slice(-7);
+  return (
+    <aside className="deskpanel" aria-label="Meja bos">
+      <div className="tabs">
+        <button className={tab === 'doc' ? 'on' : ''} onClick={() => setTab('doc')}>
+          Dokumen {d.papers.length ? `(${d.papers.length})` : ''}
+        </button>
+        <button className={tab === 'tel' ? 'on' : ''} onClick={() => setTab('tel')}>
+          Telepon {d.missed.length ? `(${d.missed.length})` : ''}
+        </button>
+        <button className={tab === 'pc' ? 'on' : ''} onClick={() => setTab('pc')}>
+          Komputer
+        </button>
+        <button
+          onClick={() => {
+            sfx('sip');
+            feed('Slurp… kopi bos. Semangat!');
+          }}
+        >
+          Kopi
+        </button>
+      </div>
+      {tab === 'doc' && (
+        <div className="list">
+          {d.papers.length === 0 && <p className="meta">Meja bersih. Semua dokumen sudah ditandatangani.</p>}
+          {d.papers.map((ev, i) => (
+            <button
+              key={ev.title + i}
+              onClick={() => {
+                d.papers.splice(i, 1);
+                openEvent(ev);
+              }}
+            >
+              <b>{ev.title}</b>
+              <small>{ev.text}</small>
+            </button>
+          ))}
+        </div>
+      )}
+      {tab === 'tel' && (
+        <div className="list">
+          {d.missed.length === 0 && <p className="meta">Tidak ada telepon masuk.</p>}
+          {d.missed.map((ev, i) => (
+            <button
+              key={ev.title + i}
+              onClick={() => {
+                d.missed.splice(i, 1);
+                openEvent(ev);
+              }}
+            >
+              <b>☎ {ev.title}</b>
+              <small>{ev.text}</small>
+            </button>
+          ))}
+        </div>
+      )}
+      {tab === 'pc' && (
+        <div className="pc">
+          <b>Dasbor {useUI.getState().company}</b>
+          <p className="meta">
+            Kas {rp(game.company.cash)} · {num(game.company.users)} pengguna · bug terbuka {game.company.bugsOpen} · reputasi bos {game.company.reputation > 30 ? 'baik' : game.company.reputation < -30 ? 'galak' : 'biasa'}
+          </p>
+          {hist.length > 0 && (
+            <div className="chart" title="Bintang rapor per hari">
+              {hist.map((h) => (
+                <i key={h.day} style={{ height: `${(h.stars / 3) * 100}%` }} title={`Hari ${h.day + 1}: ${h.stars} bintang`}>
+                  <span>H{h.day + 1}</span>
+                </i>
+              ))}
+            </div>
+          )}
+          <b>Kotak masuk</b>
+          <ul className="inbox">
+            {game.log
+              .slice(-12)
+              .reverse()
+              .map((l, i) => (
+                <li key={i}>
+                  <em>{fmt(l.min)}</em> {l.text}
+                </li>
+              ))}
+            {game.log.length === 0 && <li>Belum ada kabar hari ini.</li>}
+          </ul>
+        </div>
+      )}
+      <button className="go alt" onClick={() => set({ desk: false })}>
+        Berdiri dari meja
+      </button>
+    </aside>
+  );
+}
+
 function Hud() {
   useUI((s) => s.tick);
   const { mode, floor, company, set } = useUI();
@@ -411,14 +578,18 @@ function Hud() {
       {mode !== 'gedung' && <div className="where">{FLOORS[mode === 'bos' ? game.boss.floor : floor].name}</div>}
       <footer className="modes">
         {MODES.map((m) => (
-          <button key={m.id} className={mode === m.id ? 'on' : ''} onClick={() => set({ mode: m.id, floor: m.id === 'bos' ? floor : floor })}>
+          <button key={m.id} className={mode === m.id ? 'on' : ''} onClick={() => set({ mode: m.id, desk: false })}>
             {m.label}
           </button>
         ))}
       </footer>
       <p className="hint">{MODES.find((m) => m.id === mode)!.hint}</p>
       {mode === 'bos' && <LiftPanel />}
-      {mode === 'bos' && <Talk />}
+      {mode === 'bos' && !useUI.getState().desk && <Talk />}
+      {mode === 'bos' && <DeskButton />}
+      {mode === 'bos' && useUI.getState().desk && <DeskPanel />}
+      <EventModal />
+      <MuteButton />
       <PersonCard />
       <Feed />
       <button className="polbtn" onClick={() => set({ policies: !useUI.getState().policies })}>

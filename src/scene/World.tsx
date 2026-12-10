@@ -7,17 +7,21 @@ import * as THREE from 'three';
 import type { OrbitControls as OC } from 'three-stdlib';
 import { dayT, tick } from '../sim/clock';
 import { FLOORS } from '../sim/biz/startup';
-import { D, FH, W } from '../sim/layout';
+import { D, FH, W, seats } from '../sim/layout';
+import { setTyping } from '../audio';
 import { drawer, game, look, useUI } from '../state';
 import { stepStaff } from '../sim/staff';
 import { stepCompany } from '../sim/company';
-import { feed, finishDay } from '../actions';
+import { feed, finishDay, happenings } from '../actions';
 import { Crowd } from './Crowd';
 import { Boss, stepBoss } from './Boss';
 import { FloorView, Shell } from './FloorView';
 import { GEOS, MATS } from './kit';
 
 const TOP = FLOORS.length * FH;
+/** The boss's chair (L4) and where the camera sits for the desk view. */
+export const BOSS_FLOOR = FLOORS.findIndex((f) => seats(f).some((s) => s.boss));
+export const BOSS_SEAT = seats(FLOORS[BOSS_FLOOR]).find((s) => s.boss)!;
 
 /** Sun across the office day: cool and high in the morning from the east, low and golden from the west at five. */
 function Sun() {
@@ -242,6 +246,14 @@ function CameraRig() {
   }, [mode, gl]);
   const tgt = useMemo(() => new THREE.Vector3(), []);
   useFrame((_, dt) => {
+    if (useUI.getState().desk) {
+      const s = BOSS_SEAT;
+      const y = BOSS_FLOOR * FH;
+      const eye = new THREE.Vector3(s.x - Math.sin(s.yaw) * 1.1, y + 1.95, s.z - Math.cos(s.yaw) * 1.1);
+      camera.position.lerp(eye, Math.min(1, dt * 5));
+      camera.lookAt(s.x + Math.sin(s.yaw) * 0.85, y + 0.7, s.z + Math.cos(s.yaw) * 0.85);
+      return;
+    }
     if (mode === 'bos') {
       const b = game.boss;
       tgt.set(b.x, b.floor * FH + 1.4, b.z);
@@ -285,6 +297,7 @@ function CameraRig() {
 /** The clock and the boss's walk, every frame; the HUD redraws four times a second. */
 function Ticker() {
   const acc = useRef(0);
+  const { camera } = useThree();
   useFrame((_, dt) => {
     const d = Math.min(dt, 0.1);
     const before = game.clock.min;
@@ -293,11 +306,18 @@ function Ticker() {
     stepStaff(game.staff, game.clock.min, dMin);
     const b = game.boss;
     stepCompany(game.company, game.staff, { floor: b.floor, x: b.x, z: b.z, present: useUI.getState().mode === 'bos' }, game.clock.min, dMin, feed);
+    happenings();
     if (ended) finishDay();
-    if (useUI.getState().mode === 'bos') stepBoss(d);
+    const ui = useUI.getState();
+    if (ui.mode === 'bos' && !ui.desk) stepBoss(d);
     acc.current += d;
     if (acc.current > 0.25) {
       acc.current = 0;
+      // keyboards on the floor in view
+      const fl = ui.mode === 'bos' ? game.boss.floor : ui.floor;
+      const n = ui.mode === 'gedung' ? 0 : game.staff.emps.filter((e) => e.floor === fl && e.act === 'work' && e.pose === 'type').length;
+      const near = ui.desk ? 0.25 : ui.mode === 'bos' ? 0.9 : Math.max(0.1, Math.min(0.7, 14 / Math.max(1, camera.position.distanceTo(new THREE.Vector3(0, fl * FH, 0)))));
+      setTyping(n, near * (game.clock.speed ? 1 : 0));
       useUI.setState((s) => ({ tick: s.tick + 1 }));
     }
   });

@@ -6,11 +6,11 @@ import { FLOORS } from './biz/startup';
 import { DAY_END, DAY_START } from './clock';
 import { ENTRANCE, LIFT_DOOR, TOILET_DOOR, place, seats, spots, walkGrid, type Seat, type Spot } from './layout';
 import { findPath, type Pt } from './path';
-import { policy } from './policy';
+import { office, policy } from './policy';
 
-export type Act = 'off' | 'walk' | 'lift' | 'absen' | 'work' | 'sleep' | 'phone' | 'coffee' | 'rest' | 'lunch' | 'toilet' | 'print' | 'left';
+export type Act = 'off' | 'walk' | 'lift' | 'absen' | 'work' | 'sleep' | 'phone' | 'chat' | 'coffee' | 'rest' | 'lunch' | 'toilet' | 'print' | 'left';
 export type Pose = 'stand' | 'walk' | 'sit' | 'type' | 'sleep' | 'phone' | 'eat' | 'drink';
-export type Thought = '' | 'sleep' | 'food' | 'coffee' | 'toilet' | 'phone' | 'fire' | 'happy';
+export type Thought = '' | 'sleep' | 'food' | 'coffee' | 'toilet' | 'phone' | 'chat' | 'fire' | 'happy';
 
 /** Where a trip ends and what happens there. */
 interface Goal {
@@ -61,6 +61,12 @@ export interface Emp {
   caught: number;
   scoldUntil: number;
   wfh: boolean;
+  /** Left the company. */
+  resigned?: boolean;
+  /** Who they are gossiping with. */
+  chatWith?: number;
+  /** Approved day off tomorrow. */
+  leaveTomorrow?: boolean;
 }
 
 /** Walking speed (m per game minute: at ×1 one game minute passes in a real second). */
@@ -98,7 +104,7 @@ export function createStaff(seed = 1): Staff {
     const list = free[p.floor];
     const k = p.post ? list.findIndex((s) => s.post === p.post) : list.findIndex((s) => !s.post);
     const seat = list.splice(k, 1)[0];
-    return { id, p, seat, seatFloor: p.floor, energy: 90, hunger: 10, bladder: 10, mood: 70, floor: 0, x: 0, z: 0, yaw: 0, act: 'off', until: 0, path: null, pi: 0, goal: null, liftT: 0, arriveAt: 0, leaveAt: 0, lunchAt: 0, hadLunch: false, lastCoffee: -999, pose: 'stand', sit: false, phase: 0, out: 0, slackMin: 0, praised: false, lembur: false, bonusToday: 0, caught: 0, scoldUntil: 0, wfh: false } as Emp;
+    return { id, p: { ...p }, seat, seatFloor: p.floor, energy: 90, hunger: 10, bladder: 10, mood: 70, floor: 0, x: 0, z: 0, yaw: 0, act: 'off', until: 0, path: null, pi: 0, goal: null, liftT: 0, arriveAt: 0, leaveAt: 0, lunchAt: 0, hadLunch: false, lastCoffee: -999, pose: 'stand', sit: false, phase: 0, out: 0, slackMin: 0, praised: false, lembur: false, bonusToday: 0, caught: 0, scoldUntil: 0, wfh: false } as Emp;
   });
   const st: Staff = { emps, taken: new Map(), rand: rng(seed) };
   startDay(st);
@@ -224,6 +230,21 @@ function decide(st: Staff, e: Emp, now: number) {
     e.until = now + 5 + r() * 8;
     return;
   }
+  if (has(e, 'gosip') && r() < (policy.laranganHP ? 0.008 : 0.012)) {
+    const mates = st.emps.filter((o) => o !== e && o.act === 'work' && o.floor === e.floor && !o.p.post && Math.hypot(o.x - o.seat.x, o.z - o.seat.z) < 0.05);
+    const o = mates[Math.floor(r() * mates.length)];
+    if (o) {
+      // stand in the aisle behind their chair, facing them
+      const bx = o.seat.x - Math.sin(o.seat.yaw) * 0.75;
+      const bz = o.seat.z - Math.cos(o.seat.yaw) * 0.75;
+      const dur = 6 + r() * 6;
+      goTo(st, e, { floor: e.floor, x: bx, z: bz, yaw: o.seat.yaw, act: 'chat', dur, sit: false });
+      o.act = 'chat';
+      o.until = now + dur + 3;
+      e.chatWith = o.id;
+      return;
+    }
+  }
   if (!e.p.post && r() < 0.004 && SPOTS[e.floor].printer.length) {
     const s = SPOTS[e.floor].printer[0];
     return goTo(st, e, { floor: e.floor, x: s.x, z: s.z, yaw: s.yaw, act: 'print', dur: 1.5, sit: false });
@@ -240,9 +261,9 @@ export function stepStaff(st: Staff, now: number, dMin: number) {
     if (inside(e)) {
       e.hunger = Math.min(100, e.hunger + 0.15 * dMin);
       e.bladder = Math.min(100, e.bladder + (0.18 + (e.id % 5) * 0.02) * dMin);
-      const drain = e.act === 'sleep' ? -0.5 : e.act === 'work' ? 0.11 : 0.05;
+      const drain = (e.act === 'sleep' ? -0.5 : e.act === 'work' ? 0.11 : 0.05) * (office.chairs && e.act !== 'sleep' ? 0.85 : 1);
       e.energy = Math.max(0, Math.min(100, e.energy - drain * dMin));
-      let target = 72 + (has(e, 'rajin') ? 6 : 0) - (has(e, 'mager') ? 4 : 0);
+      let target = 72 + (has(e, 'rajin') ? 6 : 0) - (has(e, 'mager') ? 4 : 0) + office.repMood;
       if (e.hunger > 70) target -= 15;
       if (e.energy < 25) target -= 12;
       if (e.bladder > 85) target -= 10;
@@ -250,7 +271,7 @@ export function stepStaff(st: Staff, now: number, dMin: number) {
     }
     switch (e.act) {
       case 'off':
-        if (now >= e.arriveAt && now < DAY_END - 30) {
+        if (!e.resigned && now >= e.arriveAt && now < DAY_END - 30) {
           Object.assign(e, { floor: 0, x: ENTRANCE.x + (st.rand() - 0.5) * 2, z: ENTRANCE.z, act: 'walk' });
           goTo(st, e, { floor: 0, x: FINGER.x, z: FINGER.z, yaw: Math.PI, act: 'absen', dur: 0.5, sit: false });
         }
@@ -300,6 +321,23 @@ export function stepStaff(st: Staff, now: number, dMin: number) {
           e.until = now + 1;
         }
         break;
+      case 'chat':
+        if (now >= e.until) {
+          if (e.chatWith !== undefined) {
+            // the gossiper goes back to their desk; the one at their desk just turns back
+            const o = st.emps[e.chatWith];
+            if (o.act === 'chat') {
+              o.act = 'work';
+              o.until = now + 1;
+            }
+            e.chatWith = undefined;
+            goTo(st, e, atSeat(e, 'work', 1, now));
+          } else {
+            e.act = 'work';
+            e.until = now + 1;
+          }
+        }
+        break;
       case 'lunch':
         if (now >= e.until) {
           e.hunger = 0;
@@ -342,6 +380,8 @@ function poseOf(e: Emp): Pose {
       return 'sleep';
     case 'phone':
       return 'phone';
+    case 'chat':
+      return e.sit || e.chatWith === undefined ? 'sit' : 'stand';
     case 'lunch':
       return e.sit ? 'eat' : 'eat';
     case 'coffee':
@@ -355,6 +395,7 @@ function poseOf(e: Emp): Pose {
 export function thought(e: Emp): Thought {
   if (e.act === 'sleep') return 'sleep';
   if (e.act === 'phone') return 'phone';
+  if (e.act === 'chat') return 'chat';
   if (e.hunger > 75) return 'food';
   if (e.bladder > 75) return 'toilet';
   if (e.energy < 25) return 'coffee';
@@ -371,7 +412,7 @@ export function doing(e: Emp): string {
       return 'Sudah pulang';
     case 'walk':
       if (!g) return 'Berjalan';
-      return g.act === 'absen' ? 'Baru datang, ke mesin absen' : g.act === 'left' ? 'Pulang' : g.act === 'lunch' ? 'Ke atap untuk makan siang' : g.act === 'coffee' ? 'Mau ambil kopi' : g.act === 'toilet' ? 'Ke toilet' : g.act === 'print' ? 'Ambil hasil print' : 'Kembali ke meja';
+      return g.act === 'chat' ? 'Mampir ke meja teman' : g.act === 'absen' ? 'Baru datang, ke mesin absen' : g.act === 'left' ? 'Pulang' : g.act === 'lunch' ? 'Ke atap untuk makan siang' : g.act === 'coffee' ? 'Mau ambil kopi' : g.act === 'toilet' ? 'Ke toilet' : g.act === 'print' ? 'Ambil hasil print' : 'Kembali ke meja';
     case 'lift':
       return 'Di dalam lift';
     case 'absen':
@@ -382,6 +423,8 @@ export function doing(e: Emp): string {
       return 'Tertidur di meja';
     case 'phone':
       return 'Main HP diam-diam';
+    case 'chat':
+      return e.chatWith !== undefined ? 'Ngobrol (bergosip) di meja teman' : 'Diajak ngobrol teman';
     case 'coffee':
       return 'Ngopi';
     case 'lunch':

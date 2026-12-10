@@ -66,7 +66,7 @@ export function Boss() {
   useFrame((_, dt) => {
     const b = game.boss;
     const g = root.current!;
-    g.visible = mode === 'gedung' || b.floor === floor;
+    g.visible = (mode === 'gedung' || b.floor === floor) && !useUI.getState().desk;
     g.position.set(b.x, b.floor * FH, b.z);
     g.rotation.y = b.yaw;
     const k = Math.min(1, b.speed / 1.2);

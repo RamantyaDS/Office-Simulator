@@ -11,17 +11,23 @@ export interface Saved {
   day: number;
   company: Company;
   policy: typeof policy;
-  people: { mood: number; energy: number }[];
+  people: { mood: number; energy: number; resigned?: boolean; salary?: number; leaveTomorrow?: boolean }[];
 }
 
 export function serialize(name: string, clock: Clock, c: Company, st: Staff): Saved {
-  return { v: 1, name, day: clock.day, company: JSON.parse(JSON.stringify(c)), policy: { ...policy }, people: st.emps.map((e) => ({ mood: e.mood, energy: e.energy })) };
+  return { v: 1, name, day: clock.day, company: JSON.parse(JSON.stringify(c)), policy: { ...policy }, people: st.emps.map((e) => ({ mood: e.mood, energy: e.energy, resigned: !!e.resigned, salary: e.p.salary, leaveTomorrow: !!e.leaveTomorrow })) };
 }
 export function apply(s: Saved, clock: Clock, c: Company, st: Staff) {
   clock.day = s.day;
   Object.assign(c, JSON.parse(JSON.stringify(s.company)));
+  c.perks ??= { design: 1, dev: 1, chairs: false, cloud: 1 };
   Object.assign(policy, s.policy);
-  s.people.forEach((p, i) => st.emps[i] && Object.assign(st.emps[i], p));
+  s.people.forEach((p, i) => {
+    const e = st.emps[i];
+    if (!e) return;
+    Object.assign(e, { mood: p.mood, energy: p.energy, resigned: p.resigned, leaveTomorrow: p.leaveTomorrow });
+    if (p.salary) e.p.salary = p.salary;
+  });
 }
 export function store(s: Saved) {
   try {

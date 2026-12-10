@@ -4,7 +4,7 @@ import { DAY_END } from './clock';
 import { FLOORS } from './biz/startup';
 import { goTo, type Emp, type Staff } from './staff';
 import { spots } from './layout';
-import { policy } from './policy';
+import { office, policy } from './policy';
 export { policy };
 
 export type Dept = 'dev' | 'qa' | 'support' | 'design' | 'marketing' | 'hr' | 'finance' | 'front';
@@ -50,6 +50,8 @@ export interface Company {
   history: Report[];
   reputation: number; // −100 (galak) … 100 (baik)
   funded: boolean;
+  /** What the boss has bought: design and dev speed, chairs, a cheaper cloud contract. */
+  perks: { design: number; dev: number; chairs: boolean; cloud: number };
 }
 export interface Report {
   day: number;
@@ -70,7 +72,7 @@ export const FEATURE_DEV = 200;
 export const FEATURE_DESIGN = 60;
 export const CAMPAIGN = 3;
 const emptyDay = (): Day => ({ dev: 0, design: 0, bugs: 0, tickets: 0, campaign: 0, features: 0, campaigns: 0, caught: 0 });
-export const newCompany = (): Company => ({ cash: 6000, users: 20000, rating: 4.2, bugsOpen: 14, ticketsIn: 24, devCarry: 0, designCarry: 0, campCarry: 0, today: emptyDay(), history: [], reputation: 0, funded: false });
+export const newCompany = (): Company => ({ cash: 6000, users: 20000, rating: 4.2, bugsOpen: 14, ticketsIn: 24, devCarry: 0, designCarry: 0, campCarry: 0, today: emptyDay(), history: [], reputation: 0, funded: false, perks: { design: 1, dev: 1, chairs: false, cloud: 1 } });
 
 /** The day's targets: they grow as the company does (one more feature every fourth day, …). */
 export const targets = (c: Company) => {
@@ -97,6 +99,18 @@ export function focus(e: Emp, bossNear: boolean) {
   return Math.max(0.2, Math.min(1.3, f));
 }
 
+/** Back to work: off the phone, or the chat ends (the gossiper walks back to their own desk). */
+function stopSlacking(st: Staff, e: Emp, now: number) {
+  if (e.act === 'chat') {
+    e.until = now;
+    const g = e.chatWith !== undefined ? e : st.emps.find((o) => o.chatWith === e.id);
+    if (g) g.until = now;
+    return;
+  }
+  e.act = 'work';
+  e.until = now + 1;
+}
+
 export interface Boss {
   floor: number;
   x: number;
@@ -108,34 +122,33 @@ export interface Boss {
 export function stepCompany(c: Company, st: Staff, boss: Boss, now: number, dMin: number, feed: (t: string) => void) {
   if (dMin <= 0) return;
   const d = c.today;
+  office.repMood = c.reputation > 30 ? 4 : c.reputation < -30 ? -6 : 0;
+  office.chairs = c.perks.chairs;
   for (const e of st.emps) {
     const near = boss.present && boss.floor === e.floor && Math.hypot(boss.x - e.x, boss.z - e.z) < 6;
     if (e.scoldUntil > 0) e.scoldUntil = Math.max(0, e.scoldUntil - dMin);
     // the boss walks by: phones go away; caught red-handed when he is right there
-    if (e.act === 'phone' && near) {
+    if ((e.act === 'phone' || e.act === 'chat') && near) {
       const dist = Math.hypot(boss.x - e.x, boss.z - e.z);
       if (dist < 2.2) {
-        e.act = 'work';
-        e.until = now + 1;
+        const wasChat = e.act === 'chat';
+        stopSlacking(st, e, now);
         e.mood = Math.max(0, e.mood - 4);
         e.caught++;
         d.caught++;
-        feed(`${e.p.name} ketahuan main HP!`);
-      } else if (st.rand() < 0.08 * dMin) {
-        e.act = 'work';
-        e.until = now + 1;
-      }
+        feed(wasChat ? `${e.p.name} ketahuan bergosip!` : `${e.p.name} ketahuan main HP!`);
+      } else if (st.rand() < 0.08 * dMin) stopSlacking(st, e, now);
     }
-    if (e.act === 'phone' || e.act === 'sleep') e.slackMin += dMin;
+    if (e.act === 'phone' || e.act === 'sleep' || e.act === 'chat') e.slackMin += dMin;
     if (e.act !== 'work') continue;
     const r = (e.p.skill / 100) * focus(e, near) * dMin * (policy.wfhJumat && e.wfh ? 0.8 : 1);
     e.out += r;
     switch (deptOf(e.p.role)) {
       case 'dev':
-        d.dev += r * 0.25;
+        d.dev += r * 0.25 * c.perks.dev;
         break;
       case 'design':
-        d.design += r * 0.25;
+        d.design += r * 0.25 * c.perks.design;
         break;
       case 'qa':
         d.bugs += r * 0.032;
@@ -166,8 +179,8 @@ export function stepCompany(c: Company, st: Staff, boss: Boss, now: number, dMin
 
 /** Daily cost (Rp juta): salaries over 22 working days, rent, servers, policies. */
 export function dailyCost(c: Company, st: Staff) {
-  const pay = st.emps.reduce((s, e) => s + e.p.salary, 0) / 22;
-  return pay + 4 + c.users * 0.00012 + (policy.kopiGratis ? 0.6 : 0) + st.emps.reduce((s, e) => s + e.bonusToday, 0);
+  const pay = st.emps.reduce((s, e) => s + (e.resigned ? 0 : e.p.salary), 0) / 22;
+  return pay + 4 + c.users * 0.00012 * c.perks.cloud + (policy.kopiGratis ? 0.6 : 0) + (c.perks.dev > 1 ? 0.5 : 0) + st.emps.reduce((s, e) => s + e.bonusToday, 0);
 }
 /** Months of money left at today's burn. */
 export function runway(c: Company, st: Staff) {
@@ -255,7 +268,8 @@ export function startCompanyDay(c: Company, st: Staff, weekday: number) {
     e.caught = 0;
     e.scoldUntil = 0;
     e.wfh = policy.wfhJumat && weekday === 4 && !e.p.post && st.rand() < 0.5;
-    if (e.wfh) e.arriveAt = DAY_END + 60; // stays home
+    if (e.wfh || e.leaveTomorrow) e.arriveAt = DAY_END + 60; // stays home
+    e.leaveTomorrow = false;
     if (policy.jamFleksibel) e.arriveAt += st.rand() * 25;
     e.mood = Math.min(100, e.mood + (policy.kopiGratis ? 4 : 0) + (policy.wfhJumat ? 5 : 0) + (policy.jamFleksibel ? 3 : 0) - (policy.laranganHP && has(e, 'mager') ? 6 : 0));
   }

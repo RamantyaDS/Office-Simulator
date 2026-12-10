@@ -77,7 +77,7 @@ function angles(e: Emp, t: number): PoseAngles {
   return p;
 }
 
-const EMOJI: Record<Exclude<Thought, ''>, string> = { sleep: '😴', food: '🍔', coffee: '☕', toilet: '🚻', phone: '📱', fire: '🔥', happy: '😊' };
+const EMOJI: Record<Exclude<Thought, ''>, string> = { sleep: '😴', food: '🍔', coffee: '☕', toilet: '🚻', phone: '📱', chat: '💬', fire: '🔥', happy: '😊' };
 const BUBBLES = Object.fromEntries(
   Object.entries(EMOJI).map(([k, ch]) => {
     const cv = document.createElement('canvas');
