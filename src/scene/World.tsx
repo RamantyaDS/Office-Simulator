@@ -8,7 +8,9 @@ import type { OrbitControls as OC } from 'three-stdlib';
 import { dayT, nextDay, tick } from '../sim/clock';
 import { FLOORS } from '../sim/biz/startup';
 import { D, FH, W } from '../sim/layout';
-import { game, look, useUI } from '../state';
+import { drawer, game, look, useUI } from '../state';
+import { startDay, stepStaff } from '../sim/staff';
+import { Crowd } from './Crowd';
 import { Boss, stepBoss } from './Boss';
 import { FloorView, Shell } from './FloorView';
 import { GEOS, MATS } from './kit';
@@ -134,6 +136,7 @@ function Stack() {
       if (!g) return;
       const want = i === hover ? 4 : 0;
       g.position.z += (want - g.position.z) * Math.min(1, dt * 8);
+      drawer[i] = g.position.z;
     });
   });
   return (
@@ -178,7 +181,7 @@ function Storey() {
 
 const PRESET = {
   gedung: { pos: new THREE.Vector3(46, 34, 58), target: new THREE.Vector3(0, TOP / 2 - 2, 0), fov: 30 },
-  pantau: { pos: new THREE.Vector3(12.5, 16.5, 17), target: new THREE.Vector3(0, 0.5, 0.5), fov: 32 },
+  pantau: { pos: new THREE.Vector3(9.5, 12.5, 13), target: new THREE.Vector3(-1, 0.5, -1), fov: 34 },
 };
 
 function CameraRig() {
@@ -270,7 +273,7 @@ function CameraRig() {
       dampingFactor={0.12}
       minPolarAngle={0.25}
       maxPolarAngle={1.25}
-      minDistance={mode === 'gedung' ? 35 : 9}
+      minDistance={mode === 'gedung' ? 35 : 6}
       maxDistance={mode === 'gedung' ? 120 : 48}
       screenSpacePanning={false}
     />
@@ -282,7 +285,13 @@ function Ticker() {
   const acc = useRef(0);
   useFrame((_, dt) => {
     const d = Math.min(dt, 0.1);
-    if (tick(game.clock, d)) nextDay(game.clock);
+    const before = game.clock.min;
+    const ended = tick(game.clock, d);
+    stepStaff(game.staff, game.clock.min, game.clock.min - before);
+    if (ended) {
+      nextDay(game.clock);
+      startDay(game.staff);
+    }
     if (useUI.getState().mode === 'bos') stepBoss(d);
     acc.current += d;
     if (acc.current > 0.25) {
@@ -301,6 +310,7 @@ export function World() {
       <Env />
       {mode === 'gedung' ? <Stack /> : <Storey />}
       <Boss />
+      <Crowd />
       <CameraRig />
       <Ticker />
     </>

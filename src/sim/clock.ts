@@ -11,7 +11,9 @@ export interface Clock {
   min: number; // minutes since midnight
   speed: number; // 0 (paused), 1, 2, 4
 }
-export const newClock = (): Clock => ({ day: 0, min: DAY_START, speed: 1 });
+/** The clock starts half an hour before work so the first arrivals are seen walking in. */
+export const MORNING = DAY_START - 30;
+export const newClock = (): Clock => ({ day: 0, min: MORNING, speed: 1 });
 
 /** Run the clock for dt real seconds; returns true when the working day ended in this step. */
 export function tick(c: Clock, dt: number) {
@@ -19,13 +21,13 @@ export function tick(c: Clock, dt: number) {
   c.min = Math.min(DAY_END, c.min + dt * RATE * c.speed);
   return c.min >= DAY_END;
 }
-/** Next working day (weekends skipped), back at 08.00. */
+/** Next working day (weekends skipped), back at 07.30. */
 export function nextDay(c: Clock) {
   do c.day++;
   while (c.day % 7 >= 5);
-  c.min = DAY_START;
+  c.min = MORNING;
 }
 export const weekday = (c: Clock) => DAYS[c.day % 7];
 export const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}.${String(Math.floor(min % 60)).padStart(2, '0')}`;
 /** 0 at the start of the working day, 1 at its end. */
-export const dayT = (c: Clock) => (c.min - DAY_START) / (DAY_END - DAY_START);
+export const dayT = (c: Clock) => Math.max(0, (c.min - DAY_START) / (DAY_END - DAY_START));

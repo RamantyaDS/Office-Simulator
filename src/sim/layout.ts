@@ -11,8 +11,8 @@ export const SLAB = 0.3;
 export const WALL_H = FH - SLAB;
 /** Lift and stair core in the north-east corner; doors open south onto the floor. */
 export const CORE = { x0: 7, x1: 12, z0: -8, z1: -3 };
-export const LIFT_DOOR = { x: 8.25, z: -2.6 };
-export const STAIR_DOOR = { x: 10.75, z: -2.6 };
+export const LIFT_DOOR = { x: 8.25, z: -2.4 };
+export const STAIR_DOOR = { x: 10.75, z: -2.4 };
 
 export type Shape = 'box' | 'cyl' | 'ico' | 'sph' | 'cone';
 export type Mat =
@@ -191,14 +191,58 @@ export function place(it: Item, x: number, z: number): [number, number] {
 }
 export const itemYaw = (it: Item) => ((it.q ?? 0) * Math.PI) / 2;
 
-/** Seats: where the person of each desk sits (floor coords) and the way they face. */
-export function seats(f: FloorDef) {
-  return f.items
-    .filter((it) => it.k === 'desk' || it.k === 'bossDesk')
-    .map((it) => {
+/** Seats: where the person of each desk sits (floor coords) and the way they face; the reception and the security
+ *  post have a seat behind them. */
+export interface Seat {
+  x: number;
+  z: number;
+  yaw: number;
+  boss?: boolean;
+  post?: 'reception' | 'satpam';
+}
+export function seats(f: FloorDef): Seat[] {
+  const out: Seat[] = [];
+  for (const it of f.items) {
+    if (it.k === 'desk' || it.k === 'bossDesk') {
       const [x, z] = place(it, 0, it.k === 'bossDesk' ? 0.85 : 0.6);
-      return { x, z, yaw: itemYaw(it) + Math.PI, boss: it.k === 'bossDesk' };
-    });
+      out.push({ x, z, yaw: itemYaw(it) + Math.PI, boss: it.k === 'bossDesk' });
+    } else if (it.k === 'reception' || it.k === 'satpam') {
+      const [x, z] = place(it, it.k === 'reception' ? 0.3 : 0, it.k === 'reception' ? -0.8 : -0.75);
+      out.push({ x, z, yaw: itemYaw(it), post: it.k });
+    }
+  }
+  return out;
+}
+
+/** The toilets, behind a door in the core's west face. */
+export const TOILET_DOOR = { x: 6.6, z: -5.5 };
+/** The way into the building (ground floor, south). */
+export const ENTRANCE = { x: 0, z: 7.6 };
+
+/** Places to go on a floor: where to stand or sit and which way to face. */
+export interface Spot {
+  x: number;
+  z: number;
+  yaw: number;
+  sit: boolean;
+}
+export function spots(f: FloorDef) {
+  const coffee: Spot[] = [];
+  const rest: Spot[] = [];
+  const printer: Spot[] = [];
+  const at = (it: Item, x: number, z: number, face: number, sit: boolean): Spot => {
+    const [px, pz] = place(it, x, z);
+    return { x: px, z: pz, yaw: itemYaw(it) + face, sit };
+  };
+  for (const it of f.items) {
+    if (it.k === 'dispenser') coffee.push(at(it, 0, 0.55, Math.PI, false));
+    else if (it.k === 'counter') coffee.push(at(it, -0.9, 0.75, Math.PI, false), at(it, 0.3, 0.75, Math.PI, false));
+    else if (it.k === 'printer') printer.push(at(it, 0, 0.6, Math.PI, false));
+    else if (it.k === 'cafeTable') rest.push(at(it, 0.62, 0, -Math.PI / 2, true), at(it, -0.62, 0, Math.PI / 2, true));
+    else if (it.k === 'sofa') rest.push(at(it, -0.5, 0.12, 0, true), at(it, 0.5, 0.12, 0, true));
+    else if (it.k === 'beanbag' || it.k === 'beanbag2') rest.push(at(it, 0, 0.05, 0, true));
+  }
+  return { coffee, rest, printer };
 }
 
 /** Walk grid of a floor: 0.25 m cells, true = blocked (furniture footprints, walls, the core, the outside). */

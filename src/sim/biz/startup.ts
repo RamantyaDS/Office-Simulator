@@ -151,3 +151,65 @@ export const FLOORS: FloorDef[] = [
     walls: [],
   },
 ];
+
+export type Trait = 'rajin' | 'mager' | 'gosip' | 'perfeksionis' | 'jenius' | 'telatan' | 'penjilat' | 'ramah';
+export interface Persona {
+  name: string;
+  role: string;
+  floor: number;
+  post?: 'reception' | 'satpam';
+  traits: Trait[];
+  quote: string;
+  story: string;
+  skill: number;
+  salary: number; // Rp juta per bulan
+  look: { shirt: string; pants: string; hair: string; skin: string; long?: boolean };
+}
+const P = (name: string, role: string, floor: number, traits: Trait[], skill: number, salary: number, shirt: string, hair: string, skin: string, quote: string, story: string, long = false, post?: Persona['post']): Persona => ({
+  name,
+  role,
+  floor,
+  traits,
+  skill,
+  salary,
+  quote,
+  story,
+  post,
+  look: { shirt, pants: '#3b4250', hair, skin, long },
+});
+const SK = ['#f1c9a5', '#d9a37a', '#b9825a', '#8d5a3b'];
+const HR = ['#1b1410', '#3a2618', '#5b3a24', '#2a2a2a'];
+
+/** Lompat Labs' thirty people. */
+export const STAFF: Persona[] = [
+  P('Ayu', 'Resepsionis', 0, ['ramah'], 60, 6, '#e0793b', HR[1], SK[1], 'Selamat pagi, ada yang bisa dibantu?', 'Hafal nama semua kurir di Jakarta Barat.', true, 'reception'),
+  P('Pak Darto', 'Satpam', 0, ['rajin'], 55, 5, '#2d3e5c', HR[3], SK[2], 'Siap, Pak!', 'Sudah jaga gedung ini sebelum startupnya ada.', false, 'satpam'),
+  P('Nina', 'Customer Support', 0, ['ramah'], 62, 7, '#5aa0c8', HR[0], SK[0], 'Mohon maaf atas ketidaknyamanannya, Kak.', 'Pernah membalas 300 chat dalam sehari.', true),
+  P('Fikri', 'Customer Support', 0, ['mager'], 50, 7, '#7cb07a', HR[0], SK[2], 'Tiketnya sudah saya eskalasi kok.', 'Jago menemukan tombol "tandai selesai".'),
+  P('Wulan', 'Customer Support', 0, ['gosip'], 58, 7, '#d9568f', HR[2], SK[1], 'Eh, tau nggak sih…', 'Tahu siapa pacaran dengan siapa sebelum yang bersangkutan tahu.', true),
+  P('Reza', 'Support Lead', 0, ['rajin'], 72, 11, '#3b5cc0', HR[0], SK[1], 'Antrean tiket di bawah 20, aman.', 'Bermimpi bikin chatbot yang benar-benar menolong.'),
+  P('Rani', 'Backend Engineer', 1, ['rajin'], 86, 18, '#2f6fb5', HR[0], SK[0], 'Sudah saya push, tinggal review.', 'Lagi nabung buat S2 di luar negeri.', true),
+  P('Putri', 'Backend Engineer', 1, ['gosip'], 70, 16, '#a35bc2', HR[1], SK[1], 'Katanya mau ada PHK lho…', 'Grup WhatsApp-nya lebih aktif dari server produksi.', true),
+  P('Hendra', 'Backend Engineer', 1, ['perfeksionis'], 78, 17, '#4a7a5a', HR[3], SK[2], 'Nama variabelnya kurang deskriptif.', 'Code review-nya ditakuti seluruh lantai.'),
+  P('Agus', 'Backend Engineer', 1, [], 66, 15, '#c9a23a', HR[0], SK[2], 'Di laptop saya jalan kok.', 'Masih pakai keyboard yang sama sejak kuliah.'),
+  P('Kevin', 'Backend Engineer', 1, ['jenius', 'mager'], 91, 20, '#333a44', HR[0], SK[0], 'Itu bisa satu baris sebenarnya.', 'Sekali fokus bisa menulis ulang satu modul semalam.'),
+  P('Bayu', 'Frontend Engineer', 1, ['mager'], 61, 14, '#d9653b', HR[1], SK[1], 'Lima menit lagi ya…', 'Juara turnamen PES antar-lantai tiga tahun berturut-turut.'),
+  P('Yoga', 'Frontend Engineer', 1, ['penjilat'], 58, 14, '#2c8a95', HR[0], SK[2], 'Ide Bapak luar biasa!', 'Selalu tahu kapan bos lewat.'),
+  P('Citra', 'Frontend Engineer', 1, ['rajin'], 75, 15, '#e0b020', HR[2], SK[0], 'Sudah responsif di semua HP.', 'Punya koleksi 40 HP bekas untuk testing.', true),
+  P('Fajar', 'Frontend Engineer', 1, [], 68, 14, '#5d8a6a', HR[0], SK[3], 'Ganti warna tombolnya lagi?', 'Diam-diam membuat game sendiri di akhir pekan.'),
+  P('Sari', 'QA Engineer', 1, ['perfeksionis'], 79, 13, '#8a5cc2', HR[1], SK[1], 'Ketemu bug lagi, tiga.', 'Belum pernah ada rilis yang lolos darinya tanpa catatan.', true),
+  P('Dewi', 'QA Engineer', 1, ['ramah'], 64, 12, '#e98a8a', HR[0], SK[2], 'Coba saya reproduce dulu ya.', 'Selalu membawa kue buat yang ulang tahun.', true),
+  P('Dimas', 'DevOps Engineer', 1, ['jenius', 'telatan'], 93, 21, '#2b2f33', HR[0], SK[1], 'Servernya aman… kayaknya.', 'Tidur di kantor tiap kali ada migrasi.'),
+  P('Laras', 'UI/UX Designer', 2, ['perfeksionis'], 80, 15, '#f2efe6', HR[2], SK[0], 'Geser 2 piksel ke kiri.', 'Punya 14 versi logo yang tidak pernah dipakai.', true),
+  P('Tegar', 'UI/UX Designer', 2, ['mager'], 63, 13, '#3d6b8a', HR[0], SK[2], 'Lagi cari inspirasi di Dribbble.', 'Ruang kerjanya penuh mainan figur.'),
+  P('Indah', 'UI/UX Designer', 2, ['ramah'], 72, 14, '#e0a3c0', HR[1], SK[1], 'Yuk tes ke pengguna langsung.', 'Rajin wawancara ojol buat riset.', true),
+  P('Joko', 'Desainer Grafis', 2, [], 66, 11, '#c96a3a', HR[3], SK[3], 'Fontnya jangan Comic Sans.', 'Mantan pelukis mural di Yogya.'),
+  P('Melati', 'Marketing', 2, ['gosip', 'ramah'], 69, 13, '#e05a5a', HR[1], SK[1], 'Ini harus viral!', 'Kenal setengah influencer Jakarta.', true),
+  P('Arif', 'Marketing', 2, ['penjilat'], 57, 13, '#4f6a8a', HR[0], SK[2], 'Laporan ROI-nya bagus, Pak.', 'Presentasinya selalu 60 slide.'),
+  P('Siska', 'Marketing Lead', 2, ['rajin'], 82, 18, '#2f9e8a', HR[0], SK[0], 'Target bulan ini 50 ribu unduhan.', 'Pernah membawa startup lain jadi unicorn… hampir.', true),
+  P('Gilang', 'Content Creator', 2, ['mager', 'gosip'], 60, 10, '#f0c040', HR[1], SK[1], 'Bikin konten dulu ah.', 'Akun TikTok-nya lebih terkenal dari akun kantor.'),
+  P('Bu Ratna', 'HR Manager', 3, ['rajin'], 77, 16, '#8a3a5a', HR[3], SK[1], 'Absensinya sudah saya cek.', 'Tahu semua yang terjadi di gedung ini.', true),
+  P('Lia', 'HR Staff', 3, ['ramah'], 62, 9, '#c8a0e0', HR[0], SK[0], 'Form cutinya sudah dikirim, Kak.', 'Mengurus arisan kantor sejak hari pertama.', true),
+  P('Pak Hasan', 'Finance Manager', 3, ['perfeksionis'], 81, 19, '#3a4a3a', HR[3], SK[2], 'Runway kita tinggal berapa bulan?', 'Menyimpan semua nota sejak 2019.'),
+  P('Nadia', 'Finance Staff', 3, [], 65, 10, '#6aa0a0', HR[1], SK[0], 'Reimburse-nya sudah cair.', 'Spreadsheet-nya punya 40 tab berwarna.', true),
+];

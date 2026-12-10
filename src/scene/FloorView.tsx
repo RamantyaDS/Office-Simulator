@@ -158,7 +158,7 @@ export function FloorView({ f, index, y = index * FH }: { f: FloorDef; index: nu
 }
 
 /** A storey seen from outside only (the floors under the one being played): slab, tinted glass, walls. */
-const SHELL_GLASS = new THREE.MeshStandardMaterial({ color: '#b9cdd3', roughness: 0.25, metalness: 0.1 });
+const SHELL_GLASS = new THREE.MeshStandardMaterial({ color: '#cfdcdf', roughness: 0.35, metalness: 0 });
 export function Shell({ index }: { index: number }) {
   return (
     <group position={[0, index * FH, 0]}>

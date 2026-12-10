@@ -8,6 +8,7 @@ import { FLOORS } from '../sim/biz/startup';
 import { LIFT_DOOR, STAIR_DOOR } from '../sim/layout';
 import { World } from '../scene/World';
 import { game, useUI, type Mode } from '../state';
+import { doing, visible } from '../sim/staff';
 
 const BIZ = [
   { id: 'startup', name: 'Startup aplikasi', note: 'Engineer, desain, marketing, support. Kejar fitur rilis, tutup bug, cari pengguna sebelum uang habis.', ready: true },
@@ -48,7 +49,7 @@ function Landing() {
 
 const MODES: { id: Mode; label: string; hint: string }[] = [
   { id: 'gedung', label: 'Gedung', hint: 'Ketuk lantai untuk masuk. Geser untuk memutar, cubit/scroll untuk zoom.' },
-  { id: 'pantau', label: 'Pantau', hint: 'Geser untuk memutar, dua jari/klik kanan untuk menggeser, cubit/scroll untuk zoom.' },
+  { id: 'pantau', label: 'Pantau', hint: 'Ketuk karyawan untuk melihat kartunya. Geser memutar, dua jari/klik kanan menggeser, cubit/scroll zoom.' },
   { id: 'bos', label: 'Mode bos', hint: TOUCH ? 'Joystick untuk jalan, geser layar untuk memutar kamera.' : 'WASD jalan, Shift cepat, seret mouse untuk memutar kamera, E di depan lift.' },
 ];
 
@@ -123,6 +124,94 @@ function Stick() {
   );
 }
 
+const TRAIT: Record<string, string> = { rajin: 'Rajin', mager: 'Mager', gosip: 'Tukang gosip', perfeksionis: 'Perfeksionis', jenius: 'Jenius', telatan: 'Sering telat', penjilat: 'Penjilat bos', ramah: 'Ramah' };
+
+function Bar({ label, v, bad }: { label: string; v: number; bad?: boolean }) {
+  const pct = Math.round(Math.max(0, Math.min(100, v)));
+  const warn = bad ? pct > 70 : pct < 30;
+  return (
+    <div className="bar">
+      <span>{label}</span>
+      <i>
+        <b style={{ width: `${pct}%` }} className={warn ? 'warn' : ''} />
+      </i>
+      <em>{pct}</em>
+    </div>
+  );
+}
+
+function PersonCard() {
+  useUI((s) => s.tick);
+  const sel = useUI((s) => s.selected);
+  const set = useUI((s) => s.set);
+  const e = game.staff.emps[sel];
+  if (!e) return null;
+  return (
+    <aside className="person" aria-label={`Kartu ${e.p.name}`}>
+      <button className="x" onClick={() => set({ selected: -1 })} aria-label="Tutup">
+        ×
+      </button>
+      <div className="head">
+        <span className="ava" style={{ background: e.p.look.shirt }}>
+          {e.p.name.replace(/^(Pak|Bu) /, '')[0]}
+        </span>
+        <div>
+          <b>{e.p.name}</b>
+          <small>
+            {e.p.role} · {FLOORS[e.seatFloor].short}
+          </small>
+        </div>
+      </div>
+      <p className="doing">{doing(e)}</p>
+      {e.p.traits.length > 0 && (
+        <div className="chips">
+          {e.p.traits.map((t) => (
+            <span key={t}>{TRAIT[t]}</span>
+          ))}
+        </div>
+      )}
+      <Bar label="Energi" v={e.energy} />
+      <Bar label="Mood" v={e.mood} />
+      <Bar label="Lapar" v={e.hunger} bad />
+      <Bar label="Kebelet" v={e.bladder} bad />
+      <p className="quote">“{e.p.quote}”</p>
+      <p className="story">{e.p.story}</p>
+      <p className="meta">
+        Skill {e.p.skill} · Gaji Rp {e.p.salary} jt/bln
+      </p>
+    </aside>
+  );
+}
+
+/** In the boss mode: whoever stands or sits within reach can be talked to. */
+function nearby() {
+  const b = game.boss;
+  let best = -1;
+  let d0 = 1.8;
+  for (const e of game.staff.emps) {
+    if (!visible(e) || e.floor !== b.floor) continue;
+    const d = Math.hypot(e.x - b.x, e.z - b.z);
+    if (d < d0) {
+      d0 = d;
+      best = e.id;
+    }
+  }
+  return best;
+}
+
+function Talk() {
+  useUI((s) => s.tick);
+  const set = useUI((s) => s.set);
+  const id = nearby();
+  if (id < 0) return null;
+  const e = game.staff.emps[id];
+  return (
+    <button className="talk" onClick={() => set({ selected: id })}>
+      {TOUCH ? 'Sapa' : 'E · Sapa'} {e.p.name}
+    </button>
+  );
+}
+
 function Hud() {
   useUI((s) => s.tick);
   const { mode, floor, company, set } = useUI();
@@ -130,8 +219,11 @@ function Hud() {
   useEffect(() => {
     onKey('e', () => {
       const b = game.boss;
-      if (useUI.getState().mode === 'bos' && Math.hypot(b.x - LIFT_DOOR.x, b.z - LIFT_DOOR.z) < 1.4) (document.querySelector('.lift button:not([disabled])') as HTMLButtonElement | null)?.focus();
+      if (useUI.getState().mode !== 'bos') return;
+      if (Math.hypot(b.x - LIFT_DOOR.x, b.z - LIFT_DOOR.z) < 1.4) (document.querySelector('.lift button:not([disabled])') as HTMLButtonElement | null)?.focus();
+      else if (nearby() >= 0) set({ selected: nearby() });
     });
+    onKey('escape', () => set({ selected: -1 }));
     onKey('1', () => set({ mode: 'gedung' }));
     onKey('2', () => set({ mode: 'pantau' }));
     onKey('3', () => set({ mode: 'bos' }));
@@ -174,6 +266,8 @@ function Hud() {
       </footer>
       <p className="hint">{MODES.find((m) => m.id === mode)!.hint}</p>
       {mode === 'bos' && <LiftPanel />}
+      {mode === 'bos' && <Talk />}
+      <PersonCard />
       {mode === 'bos' && TOUCH && <Stick />}
       <div className="fade" />
     </>

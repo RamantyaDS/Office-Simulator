@@ -1,22 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { DAY_END, DAY_START, hhmm, newClock, nextDay, tick, weekday } from './clock';
 import { FLOORS } from './biz/startup';
-import { CORE, D, KIT, LIFT_DOOR, STAIR_DOOR, W, blocked, seats, walkGrid } from './layout';
+import { CORE, D, KIT, LIFT_DOOR, STAIR_DOOR, TOILET_DOOR, W, blocked, seats, spots, walkGrid } from './layout';
 
 describe('clock', () => {
-  it('runs a working day in about ten minutes at ×1, faster at ×4, not when paused', () => {
+  it('runs a working day in about ten minutes at ×1 (from 07.30), faster at ×4, not when paused', () => {
     const c = newClock();
-    expect(hhmm(c.min)).toBe('08.00');
+    expect(hhmm(c.min)).toBe('07.30');
     let t = 0;
     while (!tick(c, 0.1)) t += 0.1;
-    expect(t).toBeGreaterThan(590);
-    expect(t).toBeLessThan(610);
+    expect(t).toBeGreaterThan(620);
+    expect(t).toBeLessThan(640);
     expect(c.min).toBe(DAY_END);
     nextDay(c);
     c.speed = 4;
     t = 0;
     while (!tick(c, 0.1)) t += 0.1;
-    expect(t).toBeLessThan(155);
+    expect(t).toBeLessThan(162);
     c.speed = 0;
     c.min = DAY_START;
     tick(c, 10);
@@ -32,10 +32,10 @@ describe('clock', () => {
 });
 
 describe('building', () => {
-  it('has five floors with 30 desks for the staff and one boss desk', () => {
+  it('has five floors with 30 seats for the staff and one boss desk', () => {
     expect(FLOORS.map((f) => f.short)).toEqual(['L1', 'L2', 'L3', 'L4', 'Atap']);
     const s = FLOORS.flatMap(seats);
-    expect(s.filter((x) => !x.boss).length).toBe(28);
+    expect(s.filter((x) => !x.boss).length).toBe(30);
     expect(s.filter((x) => x.boss).length).toBe(1);
   });
   it('keeps furniture inside the building and off the core, and every seat and the lift door reachable', () => {
@@ -73,6 +73,11 @@ describe('building', () => {
       }
       const reach = (x: number, z: number) => seen[Math.floor((z + D / 2) / 0.25) * GX + Math.floor((x + W / 2) / 0.25)] === 1;
       expect(reach(STAIR_DOOR.x, STAIR_DOOR.z), `${f.id} stairs`).toBe(true);
+      expect(reach(TOILET_DOOR.x, TOILET_DOOR.z), `${f.id} toilet`).toBe(true);
+      const sp = spots(f);
+      // seats on sofas and stools are on the furniture: the cell next to them must be reached
+      const near = (x: number, z: number) => [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75].some((dx) => [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75].some((dz) => reach(x + dx, z + dz)));
+      for (const p of [...sp.coffee, ...sp.rest, ...sp.printer]) expect(near(p.x, p.z), `${f.id} spot ${p.x},${p.z}`).toBe(true);
       for (const s of seats(f)) {
         expect(blocked(g, s.x, s.z), `${f.id} seat ${s.x},${s.z} blocked`).toBe(false);
         expect(reach(s.x, s.z), `${f.id} seat ${s.x},${s.z} unreachable`).toBe(true);
