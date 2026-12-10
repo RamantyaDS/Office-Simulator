@@ -6,6 +6,7 @@ import { FLOORS } from './biz/startup';
 import { DAY_END, DAY_START } from './clock';
 import { ENTRANCE, LIFT_DOOR, TOILET_DOOR, place, seats, spots, walkGrid, type Seat, type Spot } from './layout';
 import { findPath, type Pt } from './path';
+import { policy } from './policy';
 
 export type Act = 'off' | 'walk' | 'lift' | 'absen' | 'work' | 'sleep' | 'phone' | 'coffee' | 'rest' | 'lunch' | 'toilet' | 'print' | 'left';
 export type Pose = 'stand' | 'walk' | 'sit' | 'type' | 'sleep' | 'phone' | 'eat' | 'drink';
@@ -51,6 +52,15 @@ export interface Emp {
   /** Walk animation phase. */
   phase: number;
   spot?: string;
+  // today's record and the boss's doings
+  out: number;
+  slackMin: number;
+  praised: boolean;
+  lembur: boolean;
+  bonusToday: number;
+  caught: number;
+  scoldUntil: number;
+  wfh: boolean;
 }
 
 /** Walking speed (m per game minute: at ×1 one game minute passes in a real second). */
@@ -88,7 +98,7 @@ export function createStaff(seed = 1): Staff {
     const list = free[p.floor];
     const k = p.post ? list.findIndex((s) => s.post === p.post) : list.findIndex((s) => !s.post);
     const seat = list.splice(k, 1)[0];
-    return { id, p, seat, seatFloor: p.floor, energy: 90, hunger: 10, bladder: 10, mood: 70, floor: 0, x: 0, z: 0, yaw: 0, act: 'off', until: 0, path: null, pi: 0, goal: null, liftT: 0, arriveAt: 0, leaveAt: 0, lunchAt: 0, hadLunch: false, lastCoffee: -999, pose: 'stand', sit: false, phase: 0 } as Emp;
+    return { id, p, seat, seatFloor: p.floor, energy: 90, hunger: 10, bladder: 10, mood: 70, floor: 0, x: 0, z: 0, yaw: 0, act: 'off', until: 0, path: null, pi: 0, goal: null, liftT: 0, arriveAt: 0, leaveAt: 0, lunchAt: 0, hadLunch: false, lastCoffee: -999, pose: 'stand', sit: false, phase: 0, out: 0, slackMin: 0, praised: false, lembur: false, bonusToday: 0, caught: 0, scoldUntil: 0, wfh: false } as Emp;
   });
   const st: Staff = { emps, taken: new Map(), rand: rng(seed) };
   startDay(st);
@@ -208,7 +218,7 @@ function decide(st: Staff, e: Emp, now: number) {
     e.until = now + 8 + r() * 12;
     return;
   }
-  const slack = (has(e, 'mager') ? 0.035 : 0.006) * (e.mood < 50 ? 2 : 1);
+  const slack = (has(e, 'mager') ? 0.035 : 0.006) * (e.mood < 50 ? 2 : 1) * (policy.laranganHP ? 0.3 : 1);
   if (r() < slack) {
     e.act = 'phone';
     e.until = now + 5 + r() * 8;
@@ -305,7 +315,7 @@ export function stepStaff(st: Staff, now: number, dMin: number) {
       case 'toilet':
       case 'print':
         if (now >= e.until) {
-          if (e.act === 'coffee') e.energy = Math.min(100, e.energy + 32);
+          if (e.act === 'coffee') e.energy = Math.min(100, e.energy + (policy.kopiGratis ? 42 : 32));
           if (e.act === 'toilet') e.bladder = 0;
           goTo(st, e, atSeat(e, 'work', 1, now));
         }

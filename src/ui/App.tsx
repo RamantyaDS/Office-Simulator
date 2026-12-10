@@ -9,6 +9,9 @@ import { LIFT_DOOR, STAIR_DOOR } from '../sim/layout';
 import { World } from '../scene/World';
 import { game, useUI, type Mode } from '../state';
 import { doing, visible } from '../sim/staff';
+import { COMMANDS, POLICIES, command, policy, runway, targets } from '../sim/company';
+import { loadSaved } from '../sim/save';
+import { continueSaved, newGame, nextWorkDay } from '../actions';
 
 const BIZ = [
   { id: 'startup', name: 'Startup aplikasi', note: 'Engineer, desain, marketing, support. Kejar fitur rilis, tutup bug, cari pengguna sebelum uang habis.', ready: true },
@@ -21,6 +24,7 @@ function Landing() {
   const set = useUI((s) => s.set);
   const company = useUI((s) => s.company);
   const [biz, setBiz] = useState('startup');
+  const [saved] = useState(loadSaved);
   return (
     <div className="landing">
       <div className="card">
@@ -39,8 +43,25 @@ function Landing() {
           Nama perusahaan
           <input value={company} maxLength={24} onChange={(e) => set({ company: e.target.value })} />
         </label>
-        <button className="go" onClick={() => set({ screen: 'play', mode: 'gedung' })}>
-          Masuk kantor
+        {saved && (
+          <button
+            className="go"
+            onClick={() => {
+              continueSaved(saved);
+              set({ screen: 'play', mode: 'gedung' });
+            }}
+          >
+            Lanjutkan {saved.name} · hari {saved.day + 1}
+          </button>
+        )}
+        <button
+          className={saved ? 'go alt' : 'go'}
+          onClick={() => {
+            if (saved) newGame();
+            set({ screen: 'play', mode: 'gedung' });
+          }}
+        >
+          {saved ? 'Mulai perusahaan baru' : 'Masuk kantor'}
         </button>
       </div>
     </div>
@@ -144,6 +165,7 @@ function PersonCard() {
   useUI((s) => s.tick);
   const sel = useUI((s) => s.selected);
   const set = useUI((s) => s.set);
+  const reply = useUI((s) => s.reply);
   const e = game.staff.emps[sel];
   if (!e) return null;
   return (
@@ -174,6 +196,15 @@ function PersonCard() {
       <Bar label="Mood" v={e.mood} />
       <Bar label="Lapar" v={e.hunger} bad />
       <Bar label="Kebelet" v={e.bladder} bad />
+      <div className="cmds">
+        {COMMANDS.map((c) => (
+          <button key={c.id} title={c.note} onClick={() => set({ reply: `${e.p.name}: ${command(game.company, game.staff, e, c.id, game.clock.min)}` })}>
+            {c.label}
+          </button>
+        ))}
+      </div>
+      {reply && reply.startsWith(e.p.name) && <p className="reply">{reply}</p>}
+      {e.lembur && <p className="meta">Lembur malam ini</p>}
       <p className="quote">“{e.p.quote}”</p>
       <p className="story">{e.p.story}</p>
       <p className="meta">
@@ -212,6 +243,126 @@ function Talk() {
   );
 }
 
+const rp = (jt: number) => (Math.abs(jt) >= 1000 ? `Rp ${(jt / 1000).toFixed(1).replace('.', ',')} M` : `Rp ${Math.round(jt)} jt`);
+const num = (n: number) => Math.round(n).toLocaleString('id-ID');
+
+function Kpi() {
+  useUI((s) => s.tick);
+  const c = game.company;
+  const d = c.today;
+  const got: Record<string, number> = { features: d.features, bugs: Math.floor(d.bugs), tickets: Math.floor(d.tickets), campaigns: d.campaigns };
+  return (
+    <div className="kpi">
+      <span className="money" title="Kas dan runway">
+        <b>{rp(c.cash)}</b> · {runway(c, game.staff).toFixed(1).replace('.', ',')} bln
+      </span>
+      <span title="Pengguna aktif dan rating aplikasi">
+        <b>{num(c.users)}</b> pengguna · ★{c.rating.toFixed(1).replace('.', ',')}
+      </span>
+      {targets(c).map((t) => (
+        <span key={t.key} className={got[t.key] >= t.want ? 'done' : ''}>
+          {t.label} <b>{Math.min(got[t.key], 999)}/{t.want}</b>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function Feed() {
+  useUI((s) => s.tick);
+  const now = performance.now();
+  const items = game.feed.filter((f) => now - f.at < 6000).slice(-3);
+  return (
+    <div className="feed" aria-live="polite">
+      {items.map((f) => (
+        <p key={f.at}>{f.text}</p>
+      ))}
+    </div>
+  );
+}
+
+function Policies() {
+  const open = useUI((s) => s.policies);
+  const set = useUI((s) => s.set);
+  const [, bump] = useState(0);
+  if (!open) return null;
+  return (
+    <aside className="policies" aria-label="Kebijakan kantor">
+      <button className="x" onClick={() => set({ policies: false })} aria-label="Tutup">
+        ×
+      </button>
+      <b>Kebijakan kantor</b>
+      {POLICIES.map((p) => (
+        <label key={p.id}>
+          <input
+            type="checkbox"
+            checked={policy[p.id]}
+            onChange={(e) => {
+              policy[p.id] = e.target.checked;
+              bump((n) => n + 1);
+            }}
+          />
+          <span>
+            <b>{p.name}</b>
+            <small>{p.note}</small>
+          </span>
+        </label>
+      ))}
+      <small className="meta">Berlaku mulai besok pagi (larangan HP dan kopi gratis langsung).</small>
+    </aside>
+  );
+}
+
+function ReportCard() {
+  const r = useUI((s) => s.report);
+  if (!r) return null;
+  const bust = game.company.cash <= 0;
+  return (
+    <div className="report" role="dialog" aria-label="Rapor harian">
+      <div className="card">
+        <h2>
+          Rapor hari {r.day + 1} <span className="stars">{'★'.repeat(r.stars)}{'☆'.repeat(3 - r.stars)}</span>
+        </h2>
+        <ul className="tg">
+          {r.targets.map((t) => (
+            <li key={t.label} className={t.got >= t.want ? 'ok' : ''}>
+              <span>{t.label}</span>
+              <b>
+                {t.got}/{t.want}
+              </b>
+            </li>
+          ))}
+        </ul>
+        <p>
+          Pengguna {r.newUsers >= 0 ? '+' : ''}
+          {num(r.newUsers)} → {num(game.company.users)} · rating ★{r.rating.toFixed(1).replace('.', ',')}
+        </p>
+        <p>
+          Pemasukan {rp(r.revenue)} · biaya {rp(r.cost)} · kas {rp(r.cash)} · runway {r.runway.toFixed(1).replace('.', ',')} bulan
+        </p>
+        <p>Karyawan terbaik: {r.best}</p>
+        <p>Paling santai: {r.worst}</p>
+        {r.note && <p className="note">{r.note}</p>}
+        {bust ? (
+          <button
+            className="go"
+            onClick={() => {
+              newGame();
+              location.reload();
+            }}
+          >
+            Mulai lagi dari awal
+          </button>
+        ) : (
+          <button className="go" onClick={nextWorkDay}>
+            Lanjut ke hari berikutnya
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Hud() {
   useUI((s) => s.tick);
   const { mode, floor, company, set } = useUI();
@@ -237,6 +388,7 @@ function Hud() {
             Hari {c.day + 1} · {weekday(c)} {hhmm(c.min)}
           </span>
         </div>
+        <Kpi />
         <div className="speed" role="group" aria-label="Kecepatan waktu">
           {[0, 1, 2, 4].map((s) => (
             <button key={s} className={c.speed === s ? 'on' : ''} onClick={() => ((c.speed = s), set({}))} aria-label={s ? `Kecepatan ×${s}` : 'Jeda'}>
@@ -268,6 +420,12 @@ function Hud() {
       {mode === 'bos' && <LiftPanel />}
       {mode === 'bos' && <Talk />}
       <PersonCard />
+      <Feed />
+      <button className="polbtn" onClick={() => set({ policies: !useUI.getState().policies })}>
+        Kebijakan
+      </button>
+      <Policies />
+      <ReportCard />
       {mode === 'bos' && TOUCH && <Stick />}
       <div className="fade" />
     </>

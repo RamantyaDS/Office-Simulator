@@ -5,11 +5,13 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { OrbitControls as OC } from 'three-stdlib';
-import { dayT, nextDay, tick } from '../sim/clock';
+import { dayT, tick } from '../sim/clock';
 import { FLOORS } from '../sim/biz/startup';
 import { D, FH, W } from '../sim/layout';
 import { drawer, game, look, useUI } from '../state';
-import { startDay, stepStaff } from '../sim/staff';
+import { stepStaff } from '../sim/staff';
+import { stepCompany } from '../sim/company';
+import { feed, finishDay } from '../actions';
 import { Crowd } from './Crowd';
 import { Boss, stepBoss } from './Boss';
 import { FloorView, Shell } from './FloorView';
@@ -287,11 +289,11 @@ function Ticker() {
     const d = Math.min(dt, 0.1);
     const before = game.clock.min;
     const ended = tick(game.clock, d);
-    stepStaff(game.staff, game.clock.min, game.clock.min - before);
-    if (ended) {
-      nextDay(game.clock);
-      startDay(game.staff);
-    }
+    const dMin = game.clock.min - before;
+    stepStaff(game.staff, game.clock.min, dMin);
+    const b = game.boss;
+    stepCompany(game.company, game.staff, { floor: b.floor, x: b.x, z: b.z, present: useUI.getState().mode === 'bos' }, game.clock.min, dMin, feed);
+    if (ended) finishDay();
     if (useUI.getState().mode === 'bos') stepBoss(d);
     acc.current += d;
     if (acc.current > 0.25) {
